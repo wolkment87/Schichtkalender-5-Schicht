@@ -1,0 +1,48 @@
+<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Schichtkalender Vorschau</title>
+<meta name="claude:search" content="Vorschau einer Schichtkalender-App mit fünf Schichtgruppen. Man blättert durch die Jahre, springt zu heute, trägt Urlaub und Einbringer ein.">
+<style>
+:root{color-scheme:light dark;--bg:#f5f6f8;--fg:#000;--cell:#fff;--head:#e1e5e9;--month:#dde5ed;--btn:#d6d7d7}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#15181c;--fg:#eee;--cell:#23272d;--head:#323941;--month:#2b3845;--btn:#3a3f46}}
+:root[data-theme=dark]{--bg:#15181c;--fg:#eee;--cell:#23272d;--head:#323941;--month:#2b3845;--btn:#3a3f46}
+html,body{height:100%;margin:0}:root{box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+body{background:var(--bg);color:var(--fg);font-family:Roboto,system-ui,sans-serif;display:flex;flex-direction:column;max-width:480px;margin:auto;text-align:center}
+button{font:inherit;background:var(--btn);color:var(--fg);border:0;border-radius:3px;padding:10px 14px;margin:3px;cursor:pointer}
+.row{display:flex;align-items:center}.row b{flex:1;cursor:pointer;font-size:21px;font-weight:400}
+#cal{flex:1;overflow-y:auto;padding:0 8px;position:relative}
+h2{font-size:19px;font-weight:400;background:var(--month);margin:0;padding:7px}
+.g{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;margin:1px}.g div{min-height:48px;background:var(--cell);font-size:13px;padding-top:6px;white-space:pre-line;box-sizing:border-box}
+#eb[hidden]{display:none}.g [data-d]{background:#fff;color:#000}.g .w{background:var(--head)}.g .F{background:#FFF176;color:#000}.g .S{background:#EF5350;color:#000}.g .N{background:#4DD0E1;color:#000}.g .U{background:#A5D6A7;color:#000}.g .t{border:4px solid #64dd17;font-weight:700;padding-top:2px}
+footer{font-size:11px;padding:4px}dialog{background:var(--cell);color:var(--fg);border:0;border-radius:6px;width:min(300px,85vw);text-align:left}
+dialog input{font:inherit;width:100%;box-sizing:border-box;margin:3px 0 9px}dialog button{display:block;width:100%;margin:6px 0 0}
+</style></head><body>
+<div class="row"><button id="pv" aria-label="Vorjahr">◀</button><b id="ti"></b><button id="nx" aria-label="Nächstes Jahr">▶</button><button id="td">Heute</button><button id="mb" aria-label="Weitere Optionen">⋮</button></div>
+<div id="cal"></div>
+<div id="eb" class="row" hidden></div><footer>F Früh 05:45–14:00 | S Spät 13:45–22:00 | N Nacht 21:45–06:00 | U Urlaub<br>★ Feiertag, • Schulferien Bayern</footer>
+<dialog id="dl"></dialog>
+<script>
+const P=[["S", "", "F", "", "N"], ["", "", "F", "S", "N"], ["F", "", "N", "S", ""], ["F", "", "N", "S", ""], ["F", "", "N", "", ""], ["N", "", "", "F", "S"], ["N", "", "", "F", "S"], ["", "F", "", "N", "S"], ["", "F", "S", "N", ""], ["", "N", "S", "", "F"], ["", "N", "S", "", "F"], ["", "N", "", "", "F"], ["", "", "F", "S", "N"], ["", "", "F", "S", "N"], ["F", "", "N", "S", ""], ["F", "S", "N", "", ""], ["N", "S", "", "F", ""], ["N", "S", "", "F", ""], ["N", "", "", "F", ""], ["", "F", "S", "N", ""], ["", "F", "S", "N", ""], ["", "N", "S", "", "F"], ["S", "N", "", "", "F"], ["S", "", "F", "", "N"], ["S", "", "F", "", "N"], ["", "", "F", "", "N"], ["F", "S", "N", "", ""], ["F", "S", "N", "", ""], ["N", "S", "", "F", ""], ["N", "", "", "F", "S"], ["", "F", "", "N", "S"], ["", "F", "", "N", "S"], ["", "F", "", "N", ""], ["S", "N", "", "", "F"], ["S", "N", "", "", "F"]],H=[["2026-08-03", "2026-09-14"], ["2026-11-02", "2026-11-06"], ["2026-12-24", "2027-01-08"], ["2027-02-08", "2027-02-12"], ["2027-03-22", "2027-04-02"], ["2027-05-18", "2027-05-28"], ["2027-08-02", "2027-09-13"], ["2027-11-02", "2027-11-05"], ["2027-12-24", "2028-01-07"], ["2028-02-28", "2028-03-03"], ["2028-04-10", "2028-04-21"], ["2028-06-06", "2028-06-16"], ["2028-07-31", "2028-09-11"], ["2028-10-30", "2028-11-03"], ["2028-12-23", "2029-01-05"], ["2029-02-12", "2029-02-16"], ["2029-03-26", "2029-04-06"], ["2029-05-22", "2029-06-01"], ["2029-07-30", "2029-09-10"], ["2029-10-29", "2029-11-02"], ["2029-12-24", "2030-01-04"], ["2030-03-04", "2030-03-08"], ["2030-04-15", "2030-04-26"], ["2030-06-11", "2030-06-21"], ["2030-07-29", "2030-09-09"]],M="Januar Februar März April Mai Juni Juli August September Oktober November Dezember".split(" ");
+const $=i=>document.getElementById(i),iso=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,0)+"-"+String(d.getDate()).padStart(2,0);
+let g=2,year=new Date().getFullYear(),last,U=[],E={},mode=null;
+const save=()=>{try{localStorage.setItem("sk",JSON.stringify({g,U,E,t:document.documentElement.dataset.theme}))}catch(e){}};
+try{const s=JSON.parse(localStorage.getItem("sk"));if(s){g=s.g;U=s.U;E=s.E;if(s.t)document.documentElement.dataset.theme=s.t}}catch(e){}
+function bar(m){mode=m;const e=$("eb");e.hidden=m===null;e.innerHTML="";[["BF","F"],["BS","S"],["BN","N"],["Löschen",""],["Fertig",null]].forEach(([n,v])=>{const b=document.createElement("button");b.textContent=n;b.style.cssText="flex:1;padding:10px 0;opacity:"+(v===null||v===m?1:.45);b.onclick=()=>bar(v);e.append(b)})}
+const shift=(d,k=g)=>{const n=(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())-Date.UTC(2025,0,1))/864e5;return P[(n%35+35)%35][k]};
+const vac=d=>U.some(([a,b])=>iso(d)>=a&&iso(d)<=b);
+function easter(y){let a=y%19,b=y/100|0,c=y%100,h=(19*a+b-(b/4|0)-((b-((b+8)/25|0)+1)/3|0)+15)%30,l=(32+2*(b%4)+2*(c/4|0)-h-c%4)%7,m=(a+11*h+22*l)/451|0,x=h+l-7*m+114;return new Date(y,(x/31|0)-1,x%31+1)}
+function hol(d){const o=Math.round((d-easter(d.getFullYear()))/864e5);return ["1-1","1-6","5-1","10-3","11-1","12-25","12-26","8-8","8-15"].includes(d.getMonth()+1+"-"+d.getDate())||[-2,1,39,50,60].includes(o)}
+function add(y){last=y;for(let m=0;m<12;m++){let s=`<h2 data-y="${y}">${M[m]} ${y}</h2><div class="g">`+["Mo","Di","Mi","Do","Fr","Sa","So"].map(w=>`<div class="w">${w}</div>`).join("");s+="<div></div>".repeat((new Date(y,m,1).getDay()+6)%7);
+for(let d=new Date(y,m,1);d.getMonth()==m;d.setDate(d.getDate()+1)){const h=vac(d)?"U":E[iso(d)]?"B"+E[iso(d)]:shift(d),f=H.some(([a,b])=>iso(d)>=a&&iso(d)<=b);s+=`<div data-d="${iso(d)}" class="${h.slice(-1)} ${iso(d)==iso(new Date())?"t":""}">${d.getDate()}${hol(d)?" ★":""}${f?" •":""}\n${h}</div>`}
+$("cal").insertAdjacentHTML("beforeend",s+"</div>")}}
+const title=()=>$("ti").innerHTML=`Schicht ${g+1} ▾<br><small>${year}</small>`;
+function draw(){save();$("cal").innerHTML="";$("cal").scrollTop=0;add(year);title()}
+function today(){year=new Date().getFullYear();draw();const t=document.querySelector(".t");$("cal").scrollTop=t.offsetTop-$("cal").clientHeight/3}
+$("td").onclick=today;$("ti").onclick=()=>{show('<b>Schicht wählen</b>'+[1,2,3,4,5].map(n=>`<button data-g="${n-1}">Schicht ${n}${n-1==g?" ✓":""}</button>`).join(""));$("dl").querySelectorAll("[data-g]").forEach(b=>b.onclick=()=>{g=+b.dataset.g;$("dl").close();draw()})};
+$("pv").onclick=()=>{year--;draw()};$("nx").onclick=()=>{year++;draw()};
+$("cal").onscroll=()=>{const c=$("cal");c.querySelectorAll("h2").forEach(h=>{if(h.offsetTop<=c.scrollTop+c.clientHeight/3)year=+h.dataset.y});title();if(c.scrollHeight-c.scrollTop<c.clientHeight*3)add(last+1)};
+function show(h){$("dl").innerHTML=h+'<button onclick="dl.close()">Schließen</button>';$("dl").open||$("dl").showModal()}
+$("mb").onclick=()=>{show('<button id="e">Einbringer eintragen</button><button id="th">Hell / Dunkel wechseln</button><button id="a">Urlaub eintragen</button><p>PDF teilen, Synchronisieren und eigenes Schichtsystem sind in dieser Web-Version nicht enthalten.</p>');$("a").onclick=urlaub;$("th").onclick=()=>{const r=document.documentElement,d=r.dataset.theme?r.dataset.theme=="dark":matchMedia("(prefers-color-scheme: dark)").matches;r.dataset.theme=d?"light":"dark";save();$("dl").close()};$("e").onclick=()=>{$("dl").close();bar("F")};};
+function urlaub(){show('<b>Urlaub</b><p>'+(U.map((u,i)=>`<button data-x="${i}">${u.join(" bis ")} löschen</button>`).join("")||"Noch keiner eingetragen")+'</p>Von<input type="date" id="v">Bis<input type="date" id="z"><button id="ok">Eintragen</button>');$("dl").querySelectorAll("[data-x]").forEach(b=>b.onclick=()=>{U.splice(+b.dataset.x,1);draw();urlaub()});$("ok").onclick=()=>{const a=$("v").value,b=$("z").value;if(a&&b>=a){U.push([a,b]);draw();urlaub()}}}
+function wecker(){show('<b>Schichtwecker</b><p>Minuten vor Schichtbeginn</p><input type="number" id="mi" value="60" min="0" max="600"><p id="nw"></p><button id="ok">Nächsten Wecker anzeigen</button>');$("ok").onclick=()=>{const now=new Date();for(let i=0;i<400;i++){const d=new Date(now.getFullYear(),now.getMonth(),now.getDate()+i),s=E[iso(d)]||shift(d);if(!s||vac(d))continue;const w=new Date(d);w.setHours(s=="F"?5:s=="S"?13:d.getDay()?21:17,45-$("mi").value);if(w>now){$("nw").textContent=w.toLocaleString("de-DE",{dateStyle:"full",timeStyle:"short"});return}}}}
+$("cal").onclick=ev=>{const c=ev.target,k=c.dataset.d;if(mode===null||!k)return;const d=new Date(k+"T00:00");if(vac(d))return;if(!mode||E[k]==mode)delete E[k];else E[k]=mode;const h=E[k]?"B"+E[k]:shift(d);c.classList.remove("F","S","N");if(h)c.classList.add(h.slice(-1));c.textContent=c.textContent.split("\n")[0]+"\n"+h;save()};
+today();
+</script></body></html>
